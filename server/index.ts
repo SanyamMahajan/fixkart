@@ -5,7 +5,7 @@ import path from "node:path";
 import express from "express";
 import multer from "multer";
 import { rateLimit } from "express-rate-limit";
-import { audit, DOC_DIR, IMAGE_DIR, migrate, one, q } from "./db";
+import { audit, DATA_DIR, DOC_DIR, IMAGE_DIR, migrate, one, q } from "./db";
 import { seed } from "./seed";
 import { endSession, hashPassword, HttpError, loadUser, requireRole, startSession, verifyPassword } from "./security";
 import { aiEnabled, MODEL } from "./ai";
@@ -18,7 +18,7 @@ try {
   await seed();
 } catch (error) {
   console.error(`
-Could not open the FixKart database in the "data" folder.
+Could not open the FixKart database in "${DATA_DIR}".
 
 Most likely causes:
   1. Another copy of FixKart is already running. Only one copy can use the database at a time.
@@ -32,6 +32,9 @@ Most likely causes:
 
 const app = express();
 app.disable("x-powered-by");
+// Hosts such as Render put a proxy in front of the app. Trust its first hop so visitor IPs
+// (used by the rate limits) and HTTPS detection (used for Secure cookies) are correct.
+if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
 app.use(loadUser);
 app.use((_req, res, next) => {

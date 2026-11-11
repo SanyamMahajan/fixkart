@@ -5,7 +5,8 @@ import path from "node:path";
 
 // PGlite is PostgreSQL running in-process, so the MVP needs no database server.
 // The SQL below is standard PostgreSQL and moves to a managed instance unchanged.
-export const DATA_DIR = path.resolve("data");
+// FIXKART_DATA_DIR points the database and uploads at a persistent disk when hosted (e.g. /var/data on Render).
+export const DATA_DIR = path.resolve(process.env.FIXKART_DATA_DIR || "data");
 export const IMAGE_DIR = path.join(DATA_DIR, "images");
 export const DOC_DIR = path.join(DATA_DIR, "documents");
 for (const dir of [DATA_DIR, IMAGE_DIR, DOC_DIR]) fs.mkdirSync(dir, { recursive: true });
