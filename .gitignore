@@ -1,0 +1,23 @@
+# Installed packages and build output (recreated by npm install / npm run build)
+node_modules
+dist
+
+# Local database and uploaded files
+data
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Vite's temporary config files
+*.timestamp-*.mjs
+
+# Local tool settings and private documents
+.claude
+*.docx
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+*.log
