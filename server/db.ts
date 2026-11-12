@@ -20,7 +20,17 @@ if (fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
   }
 }
 
-export const db = new PGlite(PG_DIR, { extensions: { pg_trgm } });
+// Creating a database from scratch briefly needs ~700 MB, more than a 512 MB host (Render
+// Free/Starter) allows. When the data folder is empty, unpack a pre-built empty database
+// instead (server/empty-db.tar.gz, made by `npm run db:snapshot`), which needs ~200 MB.
+const SNAPSHOT = path.resolve("server", "empty-db.tar.gz");
+const fresh = !fs.existsSync(path.join(PG_DIR, "PG_VERSION"));
+export const db = new PGlite(PG_DIR, {
+  extensions: { pg_trgm },
+  // PostgreSQL's memory defaults suit dedicated servers; this catalogue is tiny.
+  postgresqlconf: ["shared_buffers = 16MB", "work_mem = 2MB", "maintenance_work_mem = 16MB", "temp_buffers = 4MB", "wal_buffers = 1MB", "effective_cache_size = 64MB"],
+  ...(fresh && fs.existsSync(SNAPSHOT) ? { loadDataDir: new Blob([fs.readFileSync(SNAPSHOT)]) } : {}),
+});
 
 export async function q<T = any>(sql: string, params: any[] = []): Promise<T[]> {
   return (await db.query<T>(sql, params)).rows;

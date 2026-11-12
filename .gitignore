@@ -21,3 +21,6 @@ data
 .DS_Store
 Thumbs.db
 *.log
+
+# Compiled server (npm run build)
+build

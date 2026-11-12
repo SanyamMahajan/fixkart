@@ -50,6 +50,13 @@ Visitors who are not signed in see a landing page with a live search box. It cal
 | `npm run ai:check` | Test the Claude integration with real calls |
 | `npm run typecheck` | Check TypeScript types |
 | `npm run reset` | Delete local data so the next start reseeds it (stop the app first) |
+| `npm run db:snapshot` | Rebuild `server/empty-db.tar.gz` (only needed after upgrading `@electric-sql/pglite`) |
+
+## Hosting notes
+
+- `npm run build` builds the website into `dist/` and compiles the server into `build/server.mjs`; `npm start` runs it with plain `node`.
+- Creating a database from scratch briefly needs about 700 MB of memory. To fit 512 MB hosts such as Render Free/Starter, an empty data folder is filled from the pre-built snapshot `server/empty-db.tar.gz` instead. Measured peak on a fresh start: about 350 MB.
+- Set `FIXKART_DATA_DIR` to a persistent disk path (for example `/var/data`) to keep data between restarts. Without a disk, data resets to the sample data on every restart.
 
 ## How the AI works
 
