@@ -112,6 +112,8 @@ async function callJson<T>(opts: {
   return JSON.parse(text) as T;
 }
 
+const GEMINI_RETRY_CODES = [408, 429, 500, 502, 503, 504];
+
 // Same request for Gemini: content blocks become Gemini parts, the schema becomes responseJsonSchema.
 async function callGemini<T>(opts: { system: string; content: any[]; schema: object; maxTokens?: number }): Promise<T> {
   const parts = opts.content.map((b: any) => {
@@ -119,16 +121,32 @@ async function callGemini<T>(opts: { system: string; content: any[]; schema: obj
     if (b.type === "image" || b.type === "document") return { inlineData: { mimeType: b.source.media_type, data: b.source.data } };
     throw new Error(`Unsupported content block: ${b.type}`);
   });
-  const response = await getGemini().models.generateContent({
-    model: aiModel()!,
-    contents: parts,
-    config: {
-      systemInstruction: opts.system,
-      responseMimeType: "application/json",
-      responseJsonSchema: opts.schema,
-      maxOutputTokens: opts.maxTokens ?? 8000,
-    },
-  });
+  // Gemini sometimes answers 503 (overloaded) or 429 (busy). Retry a few times with short waits,
+  // then try a lighter backup model once before giving up and falling back to the rules.
+  const models = [...new Set([aiModel()!, process.env.FIXKART_AI_FALLBACK_MODEL || "gemini-3.5-flash-lite"])];
+  let response: Awaited<ReturnType<GoogleGenAI["models"]["generateContent"]>> | undefined;
+  let lastError: unknown;
+  for (const model of models) {
+    try {
+      response = await getGemini().models.generateContent({
+        model,
+        contents: parts,
+        config: {
+          systemInstruction: opts.system,
+          responseMimeType: "application/json",
+          responseJsonSchema: opts.schema,
+          maxOutputTokens: opts.maxTokens ?? 8000,
+          httpOptions: { retryOptions: { attempts: 3, initialDelay: 1, maxDelay: 4, httpStatusCodes: GEMINI_RETRY_CODES } },
+        },
+      });
+      break;
+    } catch (error) {
+      lastError = error;
+      if (!(error instanceof ApiError && GEMINI_RETRY_CODES.includes(error.status))) throw error;
+      console.warn(`[ai] ${model} unavailable (${error.status}); ${model === models.at(-1) ? "giving up" : "trying backup model"}`);
+    }
+  }
+  if (!response) throw lastError;
   const finish = response.candidates?.[0]?.finishReason;
   if (finish === "MAX_TOKENS") throw new Error("The AI response was too long to complete");
   if (finish && !["STOP", "FINISH_REASON_UNSPECIFIED"].includes(finish)) throw new Error("The AI declined this request");
@@ -288,6 +306,7 @@ export function describeAIError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) return "The Gemini API key was rejected.";
     if (error.status === 429) return "The AI service is rate limited right now.";
+    if ([500, 502, 503, 504].includes(error.status)) return "The AI service is busy right now.";
     if (error.status === 400 && /api key/i.test(error.message)) return "The Gemini API key was rejected.";
     return `The AI service returned an error (${error.status}).`;
   }
