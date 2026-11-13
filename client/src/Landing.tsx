@@ -1,24 +1,20 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, count, useLoad } from "./api";
 import { CategoryBar, SiteFooter, SiteHeader, shortCategory } from "./Layout";
-import { ProductCard } from "./Cards";
+import { CategoryIcon, ProductCard } from "./Cards";
+import { Icon } from "./Icons";
 import { specName } from "./Chat";
 
-const EXAMPLES = [
-  "I need 10,000 M10 SS304 bolts, 50 mm length",
-  "6205 ZZ bearings, 200 pieces",
-  "1 inch brass ball valve",
-  "4 core 2.5 sq mm armoured cable",
-];
+const EXAMPLES = ["10,000 M10 SS304 bolts, 50 mm", "6205 ZZ bearings, 200 pcs", "1 inch brass ball valve"];
 
 type Listing = { title: string; summary: string; chips: string[]; exact: any[]; near: any[]; category?: string };
 
 function summarise(exact: any[], near: any[], vendors: number, hasSpecs: boolean) {
   const from = `from ${vendors} supplier${vendors === 1 ? "" : "s"}`;
-  if (exact.length) return `${exact.length} ${hasSpecs ? "exact match" : "product"}${exact.length === 1 ? "" : hasSpecs ? "es" : "s"} ${from}${near.length ? `, and ${near.length} close option${near.length === 1 ? "" : "s"} below` : ""}.`;
-  if (near.length) return `No exact match. ${near.length} close option${near.length === 1 ? "" : "s"} below, with the difference written on each.`;
-  return "Nothing listed matches this yet. Try another size, or pick a category.";
+  if (exact.length) return `${exact.length} ${hasSpecs ? "exact match" : "product"}${exact.length === 1 ? "" : hasSpecs ? "es" : "s"} ${from}${near.length ? `, plus ${near.length} close option${near.length === 1 ? "" : "s"}` : ""}.`;
+  if (near.length) return `No exact match. ${near.length} close option${near.length === 1 ? "" : "s"}, each showing what differs.`;
+  return "Nothing listed matches this yet. Try another size or a category.";
 }
 
 // Public home page: what a visitor sees before signing in.
@@ -31,7 +27,10 @@ export function Landing() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [shown, setShown] = useState<Listing | null>(null);
+  const listRef = useRef<HTMLElement>(null);
   const categories = cats.data?.categories ?? [];
+
+  const reveal = () => setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
 
   const search = async (query: string) => {
     const q = query.trim();
@@ -45,6 +44,7 @@ export function Landing() {
       const chips = [r.requirement.productType, ...specs.map(([k, v]) => `${specName(k)}: ${v}`), r.requirement.quantity ? `Qty ${count(r.requirement.quantity)}` : null].filter(Boolean) as string[];
       setShown({ title: `Results for "${q}"`, summary: summarise(r.exact, r.near, r.vendors, specs.length > 0), chips, exact: r.exact, near: r.near });
       setParams({ q }, { replace: true });
+      reveal();
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -57,9 +57,10 @@ export function Landing() {
     const vendors = new Set(r.products.map((p: any) => p.vendor_id)).size;
     setShown({ title: c.name, summary: `${r.products.length} product${r.products.length === 1 ? "" : "s"} from ${vendors} supplier${vendors === 1 ? "" : "s"}.`, chips: [], exact: r.products, near: [], category: c.slug });
     setParams({ category: c.slug }, { replace: true });
+    reveal();
   };
 
-  // Support links such as /?q=... (from the header search on other pages) and /?category=...
+  // Support links such as /?q=... (header search on other pages) and /?category=...
   useEffect(() => {
     const q = params.get("q");
     const category = params.get("category");
@@ -80,7 +81,7 @@ export function Landing() {
     setParams({}, { replace: true });
   };
 
-  const list = shown ?? { title: "Recently listed", summary: "New products from verified suppliers.", chips: [], exact: (recent.data?.products ?? []).slice(0, 12), near: [] };
+  const list = shown ?? { title: "Recently listed", summary: "", chips: [], exact: (recent.data?.products ?? []).slice(0, 8), near: [] };
 
   return (
     <div className="site">
@@ -88,92 +89,88 @@ export function Landing() {
       <CategoryBar categories={categories} active={shown?.category} onPick={browse} />
 
       <main className="home">
-        <div className="home-top">
-          <section className="box req-box">
-            <h1>Buy industrial hardware from verified suppliers</h1>
-            <p>Write what you need the way you would tell a supplier on the phone: product, size, grade and quantity. We match it against listings by specification, so an M10 bolt never shows up as an M12, and you can ask several suppliers for a price at once.</p>
-            <form className="req-form" onSubmit={submit}>
-              <textarea rows={2} aria-label="What do you need?" value={text} onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); search(text); } }}
-                placeholder="e.g. I need 10,000 M10 SS304 hex bolts, 50 mm, full thread" />
-              <button className="btn primary lg" disabled={busy || !text.trim()}>{busy ? "Searching…" : "Find suppliers"}</button>
+        <section className="hero2">
+          <div className="hero2-text">
+            <h1>Industrial hardware,{" "}<br />straight from verified suppliers.</h1>
+            <p>Say what you need. We match size, grade and quantity.</p>
+            <form className="hero2-search" onSubmit={submit}>
+              <Icon name="search" size={18} />
+              <input aria-label="What do you need?" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. 10,000 M10 SS304 hex bolts, 50 mm" />
+              <button className="btn primary" disabled={busy || !text.trim()}>{busy ? "Searching…" : "Find suppliers"}</button>
             </form>
             {error && <div className="error" style={{ marginTop: 10 }}>{error}</div>}
-            <div className="examples">
-              <span>Try:</span>
+            <div className="chips-row">
               {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => search(ex)}>{ex}</button>)}
             </div>
-          </section>
+          </div>
+          <div className="hero2-art" aria-hidden="true">
+            <div className="badge-stack">
+              <span className="b1"><CategoryIcon slug="fasteners" size={40} stroke={1.4} /></span>
+              <span className="b2"><CategoryIcon slug="bearings-pipes" size={40} stroke={1.4} /></span>
+              <span className="b3"><CategoryIcon slug="tools" size={36} stroke={1.4} /></span>
+            </div>
+            <div className="hero2-stats">
+              <div><b>{stats.data?.products ?? "–"}</b><span>products</span></div>
+              <div><b>{stats.data?.vendors ?? "–"}</b><span>suppliers</span></div>
+              <div><b>{stats.data?.categories ?? "–"}</b><span>categories</span></div>
+            </div>
+          </div>
+        </section>
 
-          <aside className="box seller-box">
-            <h3>Selling industrial hardware?</h3>
-            <p>Send a product photo, a price list in Excel, or one line such as "SS304 hex bolt M10 x 50, 5,000 pcs". FixKart drafts the listing and asks only for what is missing.</p>
-            <Link className="btn primary" to="/register">Register as a supplier</Link>
-            <ul className="facts">
-              <li><b>{stats.data?.products ?? "–"}</b> products listed</li>
-              <li><b>{stats.data?.vendors ?? "–"}</b> verified suppliers</li>
-              <li><b>{stats.data?.categories ?? "–"}</b> categories</li>
-            </ul>
-          </aside>
-        </div>
-
-        <div className="home-body">
-          <aside className="box cat-side">
-            <h4>Categories</h4>
+        <section>
+          <h2 className="sec-title">Shop by category</h2>
+          <div className="cat-tiles">
             {categories.map((c: any) => (
-              <button key={c.id} className={shown?.category === c.slug ? "on" : ""} onClick={() => browse(c)}>
-                <span>{shortCategory(c.slug, c.name)}</span><em>{c.product_count}</em>
+              <button key={c.id} className={`cat-tile2 ${shown?.category === c.slug ? "on" : ""}`} onClick={() => browse(c)}>
+                <span className="ct-icon"><CategoryIcon slug={c.slug} size={30} stroke={1.5} /></span>
+                <span className="ct-name">{shortCategory(c.slug, c.name)}</span>
+                <span className="ct-count">{c.product_count}</span>
               </button>
             ))}
-          </aside>
+          </div>
+        </section>
 
-          <section className="box" aria-live="polite">
-            <div className="list-head">
-              <div>
-                <h2>{list.title}</h2>
-                <p>{list.summary}</p>
-              </div>
-              {shown && <button className="btn" onClick={clear}>Clear</button>}
+        <section className="box" ref={listRef} aria-live="polite">
+          <div className="list-head">
+            <div>
+              <h2>{list.title}</h2>
+              {list.summary && <p>{list.summary}</p>}
             </div>
-            {list.chips.length > 0 && <div className="req-chips" style={{ marginBottom: 12 }}>{list.chips.map((c) => <span key={c} className="chip">{c}</span>)}</div>}
-            {list.exact.length > 0 && (
-              <>
-                {list.near.length > 0 && <div className="section-label" style={{ marginBottom: 8 }}>Exact matches</div>}
-                <div className="pgrid">{list.exact.map((p) => <ProductCard key={p.id} p={p} />)}</div>
-              </>
-            )}
-            {list.near.length > 0 && (
-              <>
-                <div className="section-label near" style={{ margin: "18px 0 8px" }}>Close options (difference shown on each)</div>
-                <div className="pgrid">{list.near.map((p) => <ProductCard key={p.id} p={p} />)}</div>
-              </>
-            )}
-            {shown && (list.exact.length > 0 || list.near.length > 0) && (
-              <div className="cta-strip">
-                <span>To ask these suppliers for a quotation, create a free buyer account.</span>
-                <Link className="btn primary" to="/register">Register to get quotes</Link>
-              </div>
-            )}
-          </section>
-        </div>
+            {shown && <button className="btn" onClick={clear}>Clear</button>}
+          </div>
+          {list.chips.length > 0 && <div className="req-chips" style={{ marginBottom: 12 }}>{list.chips.map((c) => <span key={c} className="chip">{c}</span>)}</div>}
+          {list.exact.length > 0 && (
+            <>
+              {list.near.length > 0 && <div className="section-label" style={{ marginBottom: 8 }}>Exact matches</div>}
+              <div className="pgrid">{list.exact.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+            </>
+          )}
+          {list.near.length > 0 && (
+            <>
+              <div className="section-label near" style={{ margin: "18px 0 8px" }}>Close options</div>
+              <div className="pgrid">{list.near.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+            </>
+          )}
+          {shown && (list.exact.length > 0 || list.near.length > 0) && (
+            <div className="cta-strip">
+              <span>Want prices? Ask these suppliers for a quote.</span>
+              <Link className="btn primary" to="/register">Register free</Link>
+            </div>
+          )}
+        </section>
 
-        <section className="box how-grid">
+        <section className="steps3">
+          <div><span className="s-num">1</span><Icon name="chat" size={22} /><b>Describe it</b><span>Product, size, quantity.</span></div>
+          <div><span className="s-num">2</span><Icon name="layers" size={22} /><b>Compare suppliers</b><span>Exact matches first.</span></div>
+          <div><span className="s-num">3</span><Icon name="file" size={22} /><b>Get quotes</b><span>One RFQ, many prices.</span></div>
+        </section>
+
+        <section className="sell-strip">
           <div>
-            <h2>Buying on FixKart</h2>
-            <ol>
-              <li><b>Describe the requirement.</b> Product, size, grade, quantity. You can also attach a photo of the part.</li>
-              <li><b>Compare suppliers.</b> Exact matches are listed first; close options show what differs, such as length or grade.</li>
-              <li><b>Ask for quotations.</b> Tick the suppliers you want and send one RFQ. Prices, lead times and terms come back in one place.</li>
-            </ol>
+            <b>Sell on FixKart</b>
+            <span>List a product by sending one message or a photo.</span>
           </div>
-          <div>
-            <h2>Selling on FixKart</h2>
-            <ol>
-              <li><b>Register your business.</b> Company name, GST number and city. FixKart checks it before your listings go live.</li>
-              <li><b>Add products by message.</b> Type a line, attach a photo, or upload a PDF or Excel catalogue. The listing is drafted for you to check.</li>
-              <li><b>Reply to RFQs.</b> Enquiries for your products arrive in your RFQ inbox. Send a price and lead time, and talk to the buyer there.</li>
-            </ol>
-          </div>
+          <Link className="btn primary" to="/register">Register as a supplier</Link>
         </section>
       </main>
 
