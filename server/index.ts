@@ -8,7 +8,7 @@ import { rateLimit } from "express-rate-limit";
 import { audit, DATA_DIR, DOC_DIR, IMAGE_DIR, migrate, one, q } from "./db";
 import { seed } from "./seed";
 import { endSession, hashPassword, HttpError, loadUser, requireRole, startSession, verifyPassword } from "./security";
-import { aiEnabled, MODEL } from "./ai";
+import { aiEnabled, aiModel, aiProvider } from "./ai";
 import { handleChat, missingFields, productCard, saveListing } from "./chat";
 import { CARD_SQL, searchProducts, similarProducts, toCard } from "./search";
 import { normalizeSpecs, parseText, specLabel } from "./specs";
@@ -104,7 +104,7 @@ app.post("/api/auth/logout", async (req, res) => {
 app.get("/api/me", async (req, res) => {
   const user = userOf(req) ?? null;
   const vendor = user?.role === "vendor" ? await one("SELECT * FROM vendor_profiles WHERE user_id=$1", [user.id]) : null;
-  res.json({ user, vendor, ai: { enabled: aiEnabled(), model: MODEL } });
+  res.json({ user, vendor, ai: { enabled: aiEnabled(), provider: aiProvider(), model: aiModel() } });
 });
 
 // --- Uploads ----------------------------------------------------------------
@@ -521,5 +521,5 @@ if (process.env.NODE_ENV === "production") {
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
   console.log(`FixKart running at http://localhost:${port}`);
-  console.log(aiEnabled() ? `AI: enabled (${MODEL})` : "AI: OFF. Add ANTHROPIC_API_KEY to .env for photo reading and full understanding.");
+  console.log(aiEnabled() ? `AI: ${aiProvider()} (${aiModel()})` : "AI: OFF. Add GEMINI_API_KEY or ANTHROPIC_API_KEY to .env for photo reading and full understanding.");
 });

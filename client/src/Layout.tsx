@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, useAuth } from "./api";
 import { Icon, initials } from "./Icons";
@@ -53,7 +53,7 @@ export function Layout() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <Link to="/" className="side-logo"><Logo /></Link>
-        {user.role !== "admin" && <Link className="new-chat" to="/"><Icon name="plus" size={17} stroke={2.2} />New chat</Link>}
+        {user.role !== "admin" && <Link className="new-chat" to="/">{user.role === "vendor" ? "+ Add a product" : "+ New enquiry"}</Link>}
         <nav>
           {NAV[user.role].map(([to, label, icon]) => (
             <NavLink key={to} to={to} end={to === "/admin"} className="nav-item"><Icon name={icon} size={17} />{label}</NavLink>
@@ -61,7 +61,7 @@ export function Layout() {
         </nav>
         {user.role !== "admin" ? (
           <div className="history">
-            {conversations.length > 0 && <div className="side-label">Recent chats</div>}
+            {conversations.length > 0 && <div className="side-label">{user.role === "vendor" ? "Recent listings" : "Recent enquiries"}</div>}
             {conversations.map((c) => <NavLink key={c.id} to={`/c/${c.id}`} className="history-item" title={c.title}>{c.title}</NavLink>)}
           </div>
         ) : <div className="history" />}
@@ -71,47 +71,84 @@ export function Layout() {
             <div className="who">{user.name}</div>
             <div className="role">{subtitle}</div>
           </div>
-          <ThemeToggle />
-          <button className="link-btn" onClick={logout} aria-label="Sign out" title="Sign out"><Icon name="logout" size={18} /></button>
+          <button className="link-btn" onClick={logout}>Sign out</button>
         </div>
+        <div><ThemeToggle /></div>
       </aside>
       <main className="main"><div className="route" key={location.pathname}><Outlet /></div></main>
     </div>
   );
 }
 
-// Navigation for visitors who are not signed in.
-export function SiteNav({ dark = false }: { dark?: boolean }) {
-  const [scrolled, setScrolled] = useState(!dark);
-  useEffect(() => {
-    if (!dark) return;
-    const on = () => setScrolled(window.scrollY > 40);
-    on();
-    window.addEventListener("scroll", on, { passive: true });
-    return () => window.removeEventListener("scroll", on);
-  }, [dark]);
+// Header for visitors: logo, product search, account links.
+export function SiteHeader({ onSearch, initial = "" }: { onSearch?: (q: string) => void; initial?: string }) {
+  const navigate = useNavigate();
+  const [q, setQ] = useState(initial);
+  useEffect(() => setQ(initial), [initial]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const text = q.trim();
+    if (!text) return;
+    if (onSearch) onSearch(text);
+    else navigate(`/?q=${encodeURIComponent(text)}`);
+  };
   return (
-    <header className={`site-nav ${dark ? "landing" : ""} ${scrolled ? "solid" : "dark"}`}>
-      <Link to="/"><Logo /></Link>
-      <nav className="site-links">
-        <a href="/#how">How it works</a>
-        <a href="/#categories">Categories</a>
-        <a href="/#vendors">For vendors</a>
-      </nav>
-      <div className="site-actions">
-        <ThemeToggle />
-        <Link className="btn" to="/login">Sign in</Link>
-        <Link className="btn primary" to="/register">Get started</Link>
+    <header className="site-head">
+      <div className="site-head-inner">
+        <Link to="/"><Logo /></Link>
+        <form className="head-search" onSubmit={submit} role="search">
+          <input aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bolts, bearings, valves, cable…" />
+          <button>Search</button>
+        </form>
+        <nav className="head-links">
+          <ThemeToggle />
+          <Link to="/login">Sign in</Link>
+          <Link className="btn primary" to="/register">Register</Link>
+        </nav>
       </div>
     </header>
+  );
+}
+
+// Row of category links under the header.
+export function CategoryBar({ categories, active, onPick }: { categories: any[]; active?: string; onPick?: (c: any) => void }) {
+  return (
+    <div className="cat-bar">
+      <div className="cat-bar-inner">
+        {categories.map((c) => onPick
+          ? <button key={c.id} className={active === c.slug ? "on" : ""} onClick={() => onPick(c)}>{shortCategory(c.slug, c.name)}</button>
+          : <Link key={c.id} to={`/?category=${c.slug}`}>{shortCategory(c.slug, c.name)}</Link>)}
+      </div>
+    </div>
+  );
+}
+
+// Short labels for the category bar, keyed by category slug.
+const SHORT: Record<string, string> = { fasteners: "Fasteners", tools: "Tools", adhesives: "Adhesives & Lubricants", metals: "Steel & Aluminium", electrical: "Electrical", safety: "Safety", measuring: "Measuring", "bearings-pipes": "Bearings & Valves", machinery: "Machinery Parts", consumables: "Consumables" };
+export const shortCategory = (slug: string, name: string) => SHORT[slug] ?? name;
+
+export function SiteFooter() {
+  return (
+    <footer className="site-foot">
+      <div className="foot-inner">
+        <Logo />
+        <nav>
+          <Link to="/register">Register as a buyer</Link>
+          <Link to="/register">Sell on FixKart</Link>
+          <Link to="/login">Sign in</Link>
+        </nav>
+        <span>© {new Date().getFullYear()} FixKart</span>
+      </div>
+    </footer>
   );
 }
 
 export function PublicShell() {
   return (
     <div className="site">
-      <SiteNav />
+      <SiteHeader />
       <div className="public-main"><Outlet /></div>
+      <SiteFooter />
     </div>
   );
 }

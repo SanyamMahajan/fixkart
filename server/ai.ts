@@ -1,11 +1,33 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import { normalizeSpecs, Specs } from "./specs";
 
-export const MODEL = process.env.FIXKART_AI_MODEL || "claude-opus-5-5";
-export const aiEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
+// Two AI providers behind one function (callJson). Gemini is used when GEMINI_API_KEY
+// is set (GOOGLE_API_KEY is deliberately ignored), Claude when ANTHROPIC_API_KEY is set. FIXKART_AI_PROVIDER picks one
+// when both keys exist. With neither, the app runs on its built-in rules.
+type Provider = "gemini" | "claude";
+const geminiKey = () => process.env.GEMINI_API_KEY;
+export function aiProvider(): Provider | null {
+  const forced = process.env.FIXKART_AI_PROVIDER;
+  if (forced === "gemini" && geminiKey()) return "gemini";
+  if (forced === "claude" && process.env.ANTHROPIC_API_KEY) return "claude";
+  if (geminiKey()) return "gemini";
+  if (process.env.ANTHROPIC_API_KEY) return "claude";
+  return null;
+}
+export const aiEnabled = () => aiProvider() !== null;
+const DEFAULT_MODEL: Record<Provider, string> = { gemini: "gemini-3.8-flash", claude: "claude-opus-5-5" };
+export const aiModel = () => {
+  const p = aiProvider();
+  return p ? process.env.FIXKART_AI_MODEL || DEFAULT_MODEL[p] : null;
+};
+/** @deprecated use aiModel(); kept for existing imports */
+export const MODEL = process.env.FIXKART_AI_MODEL || DEFAULT_MODEL[aiProvider() ?? "claude"];
 
 let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic());
+let gemini: GoogleGenAI | null = null;
+const getGemini = () => (gemini ??= new GoogleGenAI({ apiKey: geminiKey() }));
 
 export interface ListingAI {
   name: string | null;
@@ -70,9 +92,11 @@ async function callJson<T>(opts: {
   effort: "low" | "medium" | "high";
   maxTokens?: number;
 }): Promise<T> {
-  if (!aiEnabled()) throw new AIUnavailable("No Anthropic API key is configured");
+  const provider = aiProvider();
+  if (!provider) throw new AIUnavailable("No AI API key is configured");
+  if (provider === "gemini") return callGemini<T>(opts);
   const stream = getClient().beta.messages.stream({
-    model: MODEL,
+    model: aiModel()!,
     max_tokens: opts.maxTokens ?? 8000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -84,6 +108,31 @@ async function callJson<T>(opts: {
   if (message.stop_reason === "refusal") throw new Error("The AI declined this request");
   if (message.stop_reason === "max_tokens") throw new Error("The AI response was too long to complete");
   const text = message.content.find((b: any) => b.type === "text")?.text;
+  if (!text) throw new Error("The AI returned no content");
+  return JSON.parse(text) as T;
+}
+
+// Same request for Gemini: content blocks become Gemini parts, the schema becomes responseJsonSchema.
+async function callGemini<T>(opts: { system: string; content: any[]; schema: object; maxTokens?: number }): Promise<T> {
+  const parts = opts.content.map((b: any) => {
+    if (b.type === "text") return { text: b.text };
+    if (b.type === "image" || b.type === "document") return { inlineData: { mimeType: b.source.media_type, data: b.source.data } };
+    throw new Error(`Unsupported content block: ${b.type}`);
+  });
+  const response = await getGemini().models.generateContent({
+    model: aiModel()!,
+    contents: parts,
+    config: {
+      systemInstruction: opts.system,
+      responseMimeType: "application/json",
+      responseJsonSchema: opts.schema,
+      maxOutputTokens: opts.maxTokens ?? 8000,
+    },
+  });
+  const finish = response.candidates?.[0]?.finishReason;
+  if (finish === "MAX_TOKENS") throw new Error("The AI response was too long to complete");
+  if (finish && !["STOP", "FINISH_REASON_UNSPECIFIED"].includes(finish)) throw new Error("The AI declined this request");
+  const text = response.text;
   if (!text) throw new Error("The AI returned no content");
   return JSON.parse(text) as T;
 }
@@ -236,6 +285,12 @@ Use intent "search" whenever the buyer is describing or asking for any product, 
 // Shown to the user so that a bad key or an outage is never silent.
 export function describeAIError(error: unknown): string {
   if (error instanceof AIUnavailable) return "AI is off because no API key is set.";
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return "The Gemini API key was rejected.";
+    if (error.status === 429) return "The AI service is rate limited right now.";
+    if (error.status === 400 && /api key/i.test(error.message)) return "The Gemini API key was rejected.";
+    return `The AI service returned an error (${error.status}).`;
+  }
   if (error instanceof Anthropic.AuthenticationError) return "The Anthropic API key was rejected.";
   if (error instanceof Anthropic.RateLimitError) return "The AI service is rate limited right now.";
   if (error instanceof Anthropic.BadRequestError) return `The AI request was rejected: ${error.message}`;

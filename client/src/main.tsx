@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import "@fontsource-variable/inter";
 import "./styles.css";
 import { api, AuthContext, Session } from "./api";
 import { Layout, Logo, PublicShell } from "./Layout";

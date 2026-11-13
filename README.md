@@ -10,7 +10,7 @@ Requires Node.js 20 or later. No database server is needed.
 npm install
 ```
 
-Copy `.env.example` to `.env` and add your Anthropic API key, then:
+Copy `.env.example` to `.env` and add ONE AI key (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`), then:
 
 ```bash
 npm run dev
@@ -60,11 +60,11 @@ Visitors who are not signed in see a landing page with a live search box. It cal
 
 ## How the AI works
 
-- Without a key, typed text is handled by a rule-based specification parser, and the app says so on screen. Photos and PDFs need the key.
-- With a key, `server/ai.ts` calls Claude (`claude-opus-5-5` by default, set by `FIXKART_AI_MODEL`) for listing extraction, descriptions, categorisation, catalogue reading, buyer understanding and photo reading.
+- `server/ai.ts` supports two providers behind one function: **Google Gemini** (`GEMINI_API_KEY`, default model `gemini-3.8-flash`) and **Anthropic Claude** (`ANTHROPIC_API_KEY`, default `claude-opus-5-5`). If both keys are set, `FIXKART_AI_PROVIDER` picks one; `FIXKART_AI_MODEL` overrides the model. `GOOGLE_API_KEY` is deliberately ignored.
+- Without any key, typed text is handled by the rule-based parser in `server/specs.ts`, and the chat says photo and PDF reading is off. Excel and CSV catalogues still import.
 - Every value is normalised by `server/specs.ts`, so "SS 304" and "SS304" compare as equal.
 - Search (`server/search.ts`) applies specifications strictly. Exact matches must meet every requested specification, and close options are shown separately with each difference stated.
-- Server-side refusal fallback is enabled on Claude requests, using the `server-side-fallback-2026-07-01` beta. If an AI call fails, the app falls back to rules and shows a notice.
+- If an AI call fails (bad key, rate limit, outage), the app falls back to the rules and shows a short notice.
 
 ## Layout
 

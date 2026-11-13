@@ -141,13 +141,12 @@ export function VendorDashboard() {
   const waiting = n(data?.rfqs, "open");
   const won = n(data?.rfqs, "accepted");
   const decided = won + n(data?.rfqs, "quoted");
-  const first = session.user!.name.split(" ")[0];
   return (
     <div className="page wide">
       <div className="welcome">
         <div className="head-row" style={{ flexWrap: "wrap" }}>
           <div>
-            <h1>Welcome back, {first}</h1>
+            <h1>Dashboard</h1>
             <p>{session.vendor?.company_name}{waiting ? ` · ${waiting} enquir${waiting === 1 ? "y is" : "ies are"} waiting for your quotation` : " · You are up to date with enquiries"}</p>
           </div>
           <Link className="btn primary" to="/"><Icon name="plus" size={16} stroke={2.2} />Add a product</Link>

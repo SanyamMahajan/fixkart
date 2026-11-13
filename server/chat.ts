@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import { q, one, audit, IMAGE_DIR, DOC_DIR } from "./db";
-import { aiBuyerTurn, aiCatalogue, aiEnabled, aiVendorTurn, describeAIError, ImagePart, ListingAI } from "./ai";
+import { aiBuyerTurn, aiCatalogue, aiEnabled, aiProvider, aiVendorTurn, describeAIError, ImagePart, ListingAI } from "./ai";
 import { buildDescription, buildName, criticalMissing, normalizeSpecs, parseText, Specs } from "./specs";
 import { CARD_SQL, Requirement, searchProducts, toCard } from "./search";
 
@@ -157,10 +157,10 @@ async function vendorChat(user: User, conv: any, text: string, atts: any[]): Pro
       const turn = await aiVendorTurn({ draft: draftAsListing(draft) as any, text, images, categories: await categories() });
       if (turn.intent === "submit_listing" && draft) return submitDraft(user, conv, draft.id);
       if (turn.intent === "discard_listing" && draft) return discardDraft(user, conv, draft.id);
-      if (turn.intent === "other") return { body: turn.reply || VENDOR_HELP, payload: { ai: "claude" } };
+      if (turn.intent === "other") return { body: turn.reply || VENDOR_HELP, payload: { ai: aiProvider() ?? "ai" } };
       listing = turn.listing;
       aiReply = turn.reply;
-      source = "claude";
+      source = aiProvider() ?? "ai";
     } catch (error) {
       notice = describeAIError(error);
       console.error("[ai] vendor turn failed:", error);
@@ -253,7 +253,7 @@ async function catalogueReply(user: User, docs: any[]): Promise<Reply> {
       try {
         const pdfBase64 = fs.readFileSync(path.join(DOC_DIR, doc.stored_name)).toString("base64");
         listings = await aiCatalogue({ pdfBase64, categories: cats });
-        source = "claude";
+        source = aiProvider() ?? "ai";
       } catch (error) {
         notice = describeAIError(error);
         console.error("[ai] catalogue failed:", error);
@@ -269,7 +269,7 @@ async function catalogueReply(user: User, docs: any[]): Promise<Reply> {
       if (aiEnabled()) {
         try {
           listings = await aiCatalogue({ tableText: limited.map((r) => r.join(" | ")).join("\n"), categories: cats });
-          source = "claude";
+          source = aiProvider() ?? "ai";
         } catch (error) {
           notice = describeAIError(error);
           console.error("[ai] catalogue failed:", error);
@@ -304,8 +304,8 @@ async function buyerChat(_user: User, conv: any, text: string, atts: any[]): Pro
   if (aiEnabled() && !GREETING.test(text)) {
     try {
       const turn = await aiBuyerTurn({ previous: previous as any, text, images, categories: await categories() });
-      source = "claude";
-      if (turn.intent === "other") return { body: turn.reply || BUYER_HELP, payload: { ai: "claude" } };
+      source = aiProvider() ?? "ai";
+      if (turn.intent === "other") return { body: turn.reply || BUYER_HELP, payload: { ai: aiProvider() ?? "ai" } };
       req = { productType: turn.product_type, categorySlug: turn.category_slug, specs: turn.specs, quantity: turn.quantity, unit: turn.unit, terms: turn.search_terms || text };
       lead = turn.reply;
     } catch (error) {

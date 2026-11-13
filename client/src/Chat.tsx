@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, count, inr, shrinkImage, useAuth } from "./api";
 import { conversationsChanged } from "./Layout";
 import { ProductCard, ProductImage, RfqDialog } from "./Cards";
-import { Icon } from "./Icons";
 
 const SPEC_NAMES: Record<string, string> = { thread_size: "Thread size", thread_pitch: "Pitch", length_mm: "Length (mm)", material: "Material", grade: "Grade", thread_type: "Thread", finish: "Finish", standard: "Standard", bearing_number: "Bearing no.", size_sqmm: "Size (sq mm)", cores: "Cores", voltage: "Voltage", wattage: "Power (W)", size_inch: "Size (inch)", size_dn: "Size (DN)", disc_mm: "Disc (mm)", range_mm: "Range (mm)", thickness_mm: "Thickness (mm)", capacity: "Capacity" };
 export const specName = (k: string) => SPEC_NAMES[k] ?? k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -18,7 +17,7 @@ function DraftCard({ payload, onAction, busy, latest }: { payload: any; onAction
       <div className="draft-top">
         <div className="draft-img"><ProductImage p={p} /></div>
         <div>
-          <div className="eyebrow"><Icon name="sparkle" size={13} />{isDraft ? "Draft listing" : p.status === "pending" ? "Awaiting approval" : "Listing"}</div>
+          <div className="eyebrow">{isDraft ? "Draft listing" : p.status === "pending" ? "Awaiting approval" : "Listing"}</div>
           <h3>{p.name}</h3>
           <div className="muted small">{p.category_name ?? "Category needed"}</div>
         </div>
@@ -210,19 +209,18 @@ export function Chat() {
           </button>
         </div>
       </div>
-      {!session.ai.enabled && <div className="ai-off">AI key not set. Text is parsed by rules, and photos and PDFs cannot be read.</div>}
+      {!session.ai.enabled && <div className="ai-off">Photo and PDF reading is switched off on this server. Typed messages work as normal.</div>}
     </div>
   );
 
   if (empty) {
     return (
       <div className="chat empty-state">
-        <span className="hello"><b>Hi {session.user!.name.split(" ")[0]}</b>{role === "vendor" ? "Your AI listing assistant" : "Your AI sourcing assistant"}</span>
-        <h1>{role === "vendor" ? "What would you like to list today?" : "What do you need today?"}</h1>
-        <p className="muted">{role === "vendor" ? "Send a photo, a short note or a whole catalogue. FixKart writes the listing and asks only for what is missing." : "Type your requirement or send a photo of the part. FixKart finds exact matches from verified vendors."}</p>
+        <h1>{role === "vendor" ? "Add a product" : "What are you looking for?"}</h1>
+        <p>{role === "vendor" ? "Describe the product in one line, or attach a photo, PDF or Excel price list. You can correct anything before it is submitted." : "Type the product, size, grade and quantity, or attach a photo of the part. Matching listings from verified suppliers appear below."}</p>
         {composer}
         <div className="suggest">
-          {SUGGESTIONS[role]?.map((s) => <button key={s} onClick={() => send(s)}><Icon name={role === "vendor" ? "sparkle" : "search"} size={14} stroke={2} />{s}</button>)}
+          {SUGGESTIONS[role]?.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
         </div>
       </div>
     );
@@ -233,8 +231,8 @@ export function Chat() {
       <div className="thread">
         {messages.map((m, i) => (
           <div key={m.id} className={`msg ${m.role}`}>
-            {m.role !== "user" && <div className="ai-avatar" aria-hidden="true">F</div>}
             <div className="msg-body">
+              {m.role !== "user" && <div className="msg-from">FixKart</div>}
               {m.attachments?.length > 0 && (
                 <div className="msg-atts">
                   {m.attachments.map((a: any) => a.url ? <img key={a.id} src={a.url} alt={a.name} /> : <span key={a.id} className="file-chip">{a.name}</span>)}
@@ -248,7 +246,7 @@ export function Chat() {
             </div>
           </div>
         ))}
-        {busy && <div className="msg assistant"><div className="ai-avatar" aria-hidden="true">F</div><div className="msg-body"><div className="typing" aria-label="Working"><i /><i /><i /></div></div></div>}
+        {busy && <div className="msg assistant"><div className="msg-body"><div className="typing" aria-label="Working"><i /><i /><i /></div></div></div>}
         <div ref={endRef} />
       </div>
       {composer}
